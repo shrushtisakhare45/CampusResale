@@ -1,0 +1,48 @@
+{% extends 'base.html' %}
+{% block title %}Messages – CampusResale{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <h1 class="h2 mb-3">Messages</h1>
+  <div class="row g-3">
+    <div class="col-lg-4">
+      <div class="panel p-0 overflow-hidden">
+        {% for c in convos %}
+          <a class="convo {{ 'active' if active and active.other.id == c.other_id and active.product.id == c.product_id }}"
+             href="{{ url_for('messages.thread', other_id=c.other_id, product_id=c.product_id) }}">
+            <div class="d-flex justify-content-between"><b>{{ c.other_name }}</b>
+              {% if c.unread %}<span class="badge rounded-pill bg-danger">{{ c.unread }}</span>{% endif %}</div>
+            <div class="small text-success">{{ c.product_title }}</div>
+            <div class="small text-muted text-truncate">{{ 'You: ' if c.last.sender_id == g.user.id }}{{ c.last.body }}</div>
+          </a>
+        {% else %}
+          <div class="p-4 text-center text-muted">No conversations yet.<br>Open an item and tap <b>Send message</b> to contact a seller.</div>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="col-lg-8">
+      {% if active %}
+      <div class="panel chat">
+        <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-2">
+          <div><b>{{ active.other.full_name }}</b> <span class="text-muted small">{{ active.other.department or '' }}</span>
+            <div class="small">About: <a href="{{ url_for('products.details', product_id=active.product.id) }}">{{ active.product.title }}</a></div></div>
+          <a class="btn btn-sm btn-outline-navy" href="{{ url_for('dashboard.seller_profile', user_id=active.other.id) }}">Profile</a>
+        </div>
+        <div class="chat-body" id="chatBody">
+          {% for m in thread %}
+            <div class="bubble {{ 'me' if m.sender_id == g.user.id }}">{{ m.body }}<small>{{ m.sender_name.split()[0] }} · {{ m.created_at|datefmt('%d %b, %H:%M') }}</small></div>
+          {% endfor %}
+          <span id="end"></span>
+        </div>
+        <form class="d-flex gap-2 mt-2" method="post" action="{{ url_for('messages.send', other_id=active.other.id, product_id=active.product.id) }}">
+          {{ csrf_input() }}
+          <input class="form-control" name="body" maxlength="1000" placeholder="Write a message…" required autocomplete="off">
+          <button class="btn btn-cr"><i class="bi bi-send"></i></button>
+        </form>
+      </div>
+      {% else %}
+        <div class="panel text-center py-5 text-muted"><div class="display-5">💬</div><p class="mb-0 mt-2">Select a conversation to read it.</p></div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

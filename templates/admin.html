@@ -1,0 +1,126 @@
+{% extends 'base.html' %}
+{% block title %}Admin panel – CampusResale{% endblock %}
+
+{% macro act(url, label, cls='btn-outline-navy', confirm=None) %}
+<form class="d-inline" method="post" action="{{ url }}">{{ csrf_input() }}
+  <button class="btn btn-sm {{ cls }}" {% if confirm %}data-confirm="{{ confirm }}"{% endif %}>{{ label }}</button></form>
+{% endmacro %}
+
+{% macro item_table(items) %}
+<div class="table-responsive"><table class="table table-cr align-middle">
+  <thead><tr><th>Item</th><th>Seller</th><th>Price</th><th>Status</th><th class="text-end">Actions</th></tr></thead>
+  <tbody>
+  {% for p in items %}
+    <tr>
+      <td><a class="text-decoration-none fw-semibold" href="{{ url_for('products.details', product_id=p.id) }}">{{ p.category_icon }} {{ p.title }}</a>
+        <div class="small text-muted">{{ p.category_name }} · {{ 'Rent' if p.listing_type == 'rent' else 'Sale' }} · {{ p.created_at|datefmt }}</div></td>
+      <td>{{ p.seller_name }}</td>
+      <td>{{ p.price|money }}</td>
+      <td><span class="status {{ p.status }}">{{ p.status|capitalize }}</span>{% if p.is_featured %} <span class="status active">Featured</span>{% endif %}</td>
+      <td class="text-end text-nowrap">
+        {% if p.status in ['pending','rejected','removed'] %}{{ act(url_for('admin.product_action', product_id=p.id, action='approve'), 'Approve', 'btn-cr') }}{% endif %}
+        {% if p.status == 'pending' %}{{ act(url_for('admin.product_action', product_id=p.id, action='reject'), 'Reject', 'btn-outline-danger') }}{% endif %}
+        {% if p.status == 'active' %}{{ act(url_for('admin.product_action', product_id=p.id, action='feature'), 'Unfeature' if p.is_featured else 'Feature') }}
+          {{ act(url_for('admin.product_action', product_id=p.id, action='remove'), 'Remove', 'btn-outline-danger', 'Remove this listing from the marketplace?') }}{% endif %}
+        {{ act(url_for('admin.product_action', product_id=p.id, action='delete'), 'Delete', 'btn-outline-danger', 'Permanently delete this listing and its photos?') }}
+      </td>
+    </tr>
+  {% else %}<tr><td colspan="5" class="text-center text-muted py-4">Nothing here.</td></tr>{% endfor %}
+  </tbody></table></div>
+{% endmacro %}
+
+{% block content %}
+<div class="container py-4">
+  <div class="row g-4">
+    <aside class="col-lg-2">
+      <div class="panel p-2"><nav class="d-grid gap-1">
+        {% for key, label, icon in [('overview','Overview','speedometer2'),('listings','Listings','tag'),('reports','Reports','flag'),('users','Users','people'),('categories','Categories','grid')] %}
+          <a class="side-link {{ 'active' if tab == key }}" href="{{ url_for('admin.panel', tab=key) }}"><i class="bi bi-{{ icon }}"></i> {{ label }}
+            {% if key == 'reports' and stats.reported %}<span class="badge bg-danger">{{ stats.reported }}</span>{% endif %}
+            {% if key == 'listings' and stats.pending %}<span class="badge bg-warning text-dark">{{ stats.pending }}</span>{% endif %}</a>
+        {% endfor %}
+      </nav></div>
+    </aside>
+
+    <section class="col-lg-10">
+      <h1 class="h3 mb-3">Admin panel</h1>
+      {% if tab == 'overview' %}
+        <div class="row g-3 mb-4">
+          <div class="col-6 col-md-4 col-xl-2"><div class="stat"><b>{{ stats.students }}</b><span>Registered students</span></div></div>
+          <div class="col-6 col-md-4 col-xl-2"><div class="stat"><b>{{ stats.products }}</b><span>Total products</span></div></div>
+          <div class="col-6 col-md-4 col-xl-2"><div class="stat"><b>{{ stats.active }}</b><span>Active listings</span></div></div>
+          <div class="col-6 col-md-4 col-xl-2"><div class="stat"><b>{{ stats.sold }}</b><span>Sold products</span></div></div>
+          <div class="col-6 col-md-4 col-xl-2"><div class="stat {{ 'alert-stat' if stats.pending }}"><b>{{ stats.pending }}</b><span>Awaiting approval</span></div></div>
+          <div class="col-6 col-md-4 col-xl-2"><div class="stat {{ 'alert-stat' if stats.reported }}"><b>{{ stats.reported }}</b><span>Reported products</span></div></div>
+        </div>
+        <div class="panel mb-3"><h2 class="h5">Listings waiting for approval</h2>{{ item_table(pending_items) }}
+          {% if stats.pending > 6 %}<a href="{{ url_for('admin.panel', tab='listings') }}">See all pending listings</a>{% endif %}</div>
+        <div class="panel"><h2 class="h5">Newest students</h2>
+          <ul class="list-unstyled mb-0">{% for u in recent_users %}<li class="py-1 border-top">{{ u.full_name }} <span class="text-muted small">· {{ u.email }} · {{ u.created_at|datefmt }}</span> {% if not u.is_verified %}<span class="status pending">Unverified</span>{% endif %}</li>{% else %}<li class="text-muted">No students yet.</li>{% endfor %}</ul></div>
+
+      {% elif tab == 'listings' %}
+        <div class="panel">
+          <div class="d-flex flex-wrap gap-1 mb-3">
+            {% for s in ['pending','active','sold','rejected','removed','all'] %}<a class="btn btn-sm {{ 'btn-navy' if status_filter == s else 'btn-outline-navy' }}" href="{{ url_for('admin.panel', tab='listings', status=s) }}">{{ s|capitalize }}</a>{% endfor %}
+          </div>
+          {{ item_table(items) }}
+        </div>
+
+      {% elif tab == 'reports' %}
+        <div class="panel"><div class="table-responsive"><table class="table table-cr align-middle">
+          <thead><tr><th>Listing</th><th>Reason</th><th>Reported by</th><th>Status</th><th class="text-end">Actions</th></tr></thead><tbody>
+          {% for r in reports %}
+            <tr><td><a class="text-decoration-none fw-semibold" href="{{ url_for('products.details', product_id=r.product_id) }}">{{ r.product_title }}</a>
+                <div class="small text-muted">Seller: {{ r.seller_name }} · listing is {{ r.product_status }}</div></td>
+              <td>{{ r.reason }}{% if r.details %}<div class="small text-muted">{{ r.details }}</div>{% endif %}</td>
+              <td>{{ r.reporter_name }}<div class="small text-muted">{{ r.created_at|timeago }}</div></td>
+              <td><span class="status {{ r.status }}">{{ r.status|capitalize }}</span></td>
+              <td class="text-end text-nowrap">{% if r.status == 'open' %}
+                {{ act(url_for('admin.report_action', report_id=r.id, action='remove'), 'Remove listing', 'btn-outline-danger', 'Remove the reported listing?') }}
+                {{ act(url_for('admin.report_action', report_id=r.id, action='dismiss'), 'Dismiss') }}{% endif %}</td></tr>
+          {% else %}<tr><td colspan="5" class="text-center text-muted py-4">No reports. 🎉</td></tr>{% endfor %}
+        </tbody></table></div></div>
+
+      {% elif tab == 'users' %}
+        <div class="panel">
+          <form class="d-flex gap-2 mb-3" method="get"><input type="hidden" name="tab" value="users">
+            <input class="form-control" name="q" placeholder="Search name, email or college ID" value="{{ request.args.get('q', '') }}"><button class="btn btn-navy">Search</button></form>
+          <div class="table-responsive"><table class="table table-cr align-middle">
+            <thead><tr><th>Student</th><th>College ID</th><th>Role</th><th>Status</th><th class="text-end">Actions</th></tr></thead><tbody>
+            {% for u in users %}
+              <tr><td><b>{{ u.full_name }}</b><div class="small text-muted">{{ u.email }}</div></td>
+                <td>{{ u.college_id }}</td><td>{{ u.role|capitalize }}</td>
+                <td>{% if not u.is_active %}<span class="status removed">Suspended</span>{% elif not u.is_verified %}<span class="status pending">Unverified</span>{% else %}<span class="status active">Active</span>{% endif %}</td>
+                <td class="text-end text-nowrap">{% if u.role != 'admin' %}
+                  {% if not u.is_verified %}{{ act(url_for('admin.user_action', user_id=u.id, action='verify'), 'Verify') }}{% endif %}
+                  {% if u.is_active %}{{ act(url_for('admin.user_action', user_id=u.id, action='suspend'), 'Suspend', 'btn-outline-danger', 'Suspend this student?') }}
+                  {% else %}{{ act(url_for('admin.user_action', user_id=u.id, action='activate'), 'Activate', 'btn-cr') }}{% endif %}{% endif %}</td></tr>
+            {% endfor %}</tbody></table></div>
+        </div>
+
+      {% else %}
+        <div class="panel mb-3">
+          <h2 class="h5">Add a category</h2>
+          <form class="row g-2" method="post" action="{{ url_for('admin.category_add') }}">{{ csrf_input() }}
+            <div class="col-3 col-md-2"><input class="form-control" name="icon" placeholder="📦" maxlength="8" aria-label="Emoji icon"></div>
+            <div class="col-9 col-md-6"><input class="form-control" name="name" placeholder="Category name" required maxlength="60"></div>
+            <div class="col-md-4"><button class="btn btn-cr w-100">Add category</button></div></form>
+        </div>
+        <div class="panel"><div class="table-responsive"><table class="table table-cr align-middle">
+          <thead><tr><th>Category</th><th>Listings</th><th>Visible</th><th class="text-end">Actions</th></tr></thead><tbody>
+          {% for c in categories %}
+            <tr><td>
+              <form class="d-flex gap-2" method="post" action="{{ url_for('admin.category_action', category_id=c.id, action='rename') }}">{{ csrf_input() }}
+                <input class="form-control form-control-sm" style="max-width:70px" name="icon" value="{{ c.icon }}" maxlength="8" aria-label="Icon">
+                <input class="form-control form-control-sm" name="name" value="{{ c.name }}" maxlength="60" aria-label="Name">
+                <button class="btn btn-sm btn-outline-navy">Save</button></form></td>
+              <td>{{ c.item_count }}</td>
+              <td><span class="status {{ 'active' if c.is_active else 'removed' }}">{{ 'Visible' if c.is_active else 'Hidden' }}</span></td>
+              <td class="text-end text-nowrap">{{ act(url_for('admin.category_action', category_id=c.id, action='toggle'), 'Hide' if c.is_active else 'Show') }}
+                {{ act(url_for('admin.category_action', category_id=c.id, action='delete'), 'Delete', 'btn-outline-danger', 'Delete this category?') }}</td></tr>
+          {% endfor %}</tbody></table></div></div>
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}

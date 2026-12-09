@@ -1,0 +1,110 @@
+{% macro product_card(p, wish_ids) %}
+<article class="pcard">
+  <div class="pcard-media">
+    <a href="{{ url_for('products.details', product_id=p.id) }}" class="d-grid w-100 h-100 text-decoration-none" style="place-items:center" aria-label="{{ p.title }}">
+      {% if p.cover %}<img src="{{ url_for('static', filename='uploads/' ~ p.cover) }}" alt="{{ p.title }}" loading="lazy">{% else %}<span>{{ p.category_icon }}</span>{% endif %}
+    </a>
+    <span class="badge-cond">{{ p.condition_type }}</span>
+    <span class="badge-type {{ 'rent' if p.listing_type == 'rent' }}">{{ 'For rent' if p.listing_type == 'rent' else 'For sale' }}</span>
+    <div class="heart">
+      {% if g.user %}
+        <form method="post" action="{{ url_for('products.toggle_wishlist', product_id=p.id) }}">{{ csrf_input() }}
+          <button aria-label="Toggle wishlist" class="{{ 'saved' if p.id in wish_ids }}"><i class="bi {{ 'bi-heart-fill' if p.id in wish_ids else 'bi-heart' }}"></i></button>
+        </form>
+      {% else %}
+        <a href="{{ url_for('auth.login', next=url_for('products.details', product_id=p.id)) }}" aria-label="Log in to save"><i class="bi bi-heart"></i></a>
+      {% endif %}
+    </div>
+  </div>
+  <div class="pcard-body">
+    <span class="pcard-cat">{{ p.category_name }}</span>
+    <a class="pcard-title" href="{{ url_for('products.details', product_id=p.id) }}">{{ p.title }}</a>
+    <span class="pcard-meta"><i class="bi bi-geo-alt"></i> {{ p.pickup_location }}</span>
+    <div class="pcard-foot">
+      <span class="price">{{ p.price|money }}{% if p.listing_type == 'rent' %} <small>/ {{ p.rent_period or 'day' }}</small>{% endif %}</span>
+      <span class="pcard-meta">{{ p.seller_name.split()[0] }}</span>
+    </div>
+  </div>
+</article>
+{% endmacro %}
+
+{% macro product_grid(items, wish_ids, empty_text='No items found.') %}
+  {% if items %}
+    <div class="row g-3 row-cols-2 row-cols-md-3 row-cols-xl-4">
+      {% for p in items %}<div class="col">{{ product_card(p, wish_ids) }}</div>{% endfor %}
+    </div>
+  {% else %}
+    <div class="panel text-center py-5">
+      <div class="display-5">🔍</div>
+      <p class="mb-0 mt-2 text-muted">{{ empty_text }}</p>
+    </div>
+  {% endif %}
+{% endmacro %}
+
+{% macro pagination(page, pages, endpoint, keep) %}
+  {% if pages > 1 %}
+  <nav class="mt-4" aria-label="Pages"><ul class="pagination justify-content-center">
+    <li class="page-item {{ 'disabled' if page <= 1 }}"><a class="page-link" href="{{ url_for(endpoint, page=page-1, **keep) }}">Previous</a></li>
+    {% for n in range(1, pages + 1) %}
+      <li class="page-item {{ 'active' if n == page }}"><a class="page-link" href="{{ url_for(endpoint, page=n, **keep) }}">{{ n }}</a></li>
+    {% endfor %}
+    <li class="page-item {{ 'disabled' if page >= pages }}"><a class="page-link" href="{{ url_for(endpoint, page=page+1, **keep) }}">Next</a></li>
+  </ul></nav>
+  {% endif %}
+{% endmacro %}
+
+{% macro star_picker(name, value=0) %}
+  <select class="form-select" name="{{ name }}" required>
+    <option value="">Choose rating</option>
+    {% for n in [5,4,3,2,1] %}<option value="{{ n }}" {{ 'selected' if value == n }}>{{ '★' * n }}{{ '☆' * (5 - n) }} ({{ n }})</option>{% endfor %}
+  </select>
+{% endmacro %}
+
+{% macro filter_form(action, categories, filters, show_type=True, rent=False) %}
+<form method="get" action="{{ action }}" class="panel filters">
+  <div class="mb-3">
+    <label class="form-label" for="q">Search by name</label>
+    <input class="form-control" id="q" name="q" value="{{ filters.get('q', '') }}" placeholder="e.g. calculator">
+  </div>
+  <div class="mb-3">
+    <label class="form-label" for="category">Category</label>
+    <select class="form-select" id="category" name="category">
+      <option value="">All categories</option>
+      {% for c in categories %}<option value="{{ c.id }}" {{ 'selected' if filters.get('category', '') == c.id|string }}>{{ c.icon }} {{ c.name }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="row g-2 mb-3">
+    <div class="col-6"><label class="form-label" for="min_price">Min ₹</label><input class="form-control" type="number" min="0" id="min_price" name="min_price" value="{{ filters.get('min_price', '') }}"></div>
+    <div class="col-6"><label class="form-label" for="max_price">Max ₹</label><input class="form-control" type="number" min="0" id="max_price" name="max_price" value="{{ filters.get('max_price', '') }}"></div>
+  </div>
+  <div class="mb-3">
+    <label class="form-label" for="condition">Condition</label>
+    <select class="form-select" id="condition" name="condition">
+      <option value="">Any condition</option>
+      {% for c in ['New','Like New','Good','Used'] %}<option {{ 'selected' if filters.get('condition') == c }}>{{ c }}</option>{% endfor %}
+    </select>
+  </div>
+  {% if show_type %}
+  <div class="mb-3">
+    <label class="form-label" for="type">Listing type</label>
+    <select class="form-select" id="type" name="type">
+      <option value="">Buy &amp; rent</option>
+      <option value="sell" {{ 'selected' if filters.get('type') == 'sell' }}>For sale</option>
+      <option value="rent" {{ 'selected' if filters.get('type') == 'rent' }}>For rent</option>
+    </select>
+  </div>
+  {% endif %}
+  {% if rent %}
+  <div class="form-check mb-3"><input class="form-check-input" type="checkbox" name="available" value="1" id="available" {{ 'checked' if filters.get('available') == '1' }}><label class="form-check-label" for="available">Available now</label></div>
+  {% endif %}
+  <div class="mb-3">
+    <label class="form-label" for="sort">Sort by</label>
+    <select class="form-select" id="sort" name="sort">
+      {% for key, label in [('newest','Newest first'),('price_low','Price: low to high'),('price_high','Price: high to low'),('popular','Most viewed')] %}
+      <option value="{{ key }}" {{ 'selected' if filters.get('sort', 'newest') == key }}>{{ label }}</option>{% endfor %}
+    </select>
+  </div>
+  <button class="btn btn-navy w-100">Apply filters</button>
+  <a class="btn btn-link w-100 mt-1" href="{{ action }}">Clear all</a>
+</form>
+{% endmacro %}

@@ -1,0 +1,118 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import product_grid, star_picker %}
+{% block title %}{{ p.title }} – CampusResale{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <nav aria-label="breadcrumb"><ol class="breadcrumb small">
+    <li class="breadcrumb-item"><a href="{{ url_for('main.index') }}">Home</a></li>
+    <li class="breadcrumb-item"><a href="{{ url_for('products.' ~ ('rent' if p.listing_type == 'rent' else 'browse'), category=p.category_id) }}">{{ p.category_name }}</a></li>
+    <li class="breadcrumb-item active">{{ p.title }}</li></ol></nav>
+
+  {% if p.status != 'active' %}
+    <div class="alert alert-{{ 'warning' if p.status in ['pending','sold'] else 'danger' }}">
+      This listing is <b>{{ p.status }}</b>{% if p.status == 'pending' %} and waiting for admin approval – only you and admins can see it{% elif p.status == 'sold' %} and no longer available{% elif p.status in ['rejected','removed'] %} and is hidden from the marketplace{% endif %}.
+    </div>
+  {% endif %}
+
+  <div class="row g-4">
+    <div class="col-lg-7">
+      <div class="gallery-main" id="galleryMain">
+        {% if images %}<img src="{{ url_for('static', filename='uploads/' ~ images[0].filename) }}" alt="{{ p.title }}">{% else %}<span>{{ p.category_icon }}</span>{% endif %}
+      </div>
+      {% if images|length > 1 %}
+      <div class="thumbs">
+        {% for i in images %}<button type="button" class="{{ 'on' if loop.first }}" data-gallery-src="{{ url_for('static', filename='uploads/' ~ i.filename) }}" aria-label="Photo {{ loop.index }}"><img src="{{ url_for('static', filename='uploads/' ~ i.filename) }}" alt=""></button>{% endfor %}
+      </div>
+      {% endif %}
+      <div class="panel mt-4">
+        <h2 class="h5">Description</h2>
+        <p class="mb-0" style="white-space:pre-line">{{ p.description or 'The seller did not add a description.' }}</p>
+      </div>
+    </div>
+
+    <div class="col-lg-5">
+      <div class="panel">
+        <div class="d-flex flex-wrap gap-2 mb-2">
+          <span class="status {{ 'active' if p.listing_type == 'rent' else 'sold' }}">{{ 'For rent' if p.listing_type == 'rent' else 'For sale' }}</span>
+          <span class="status sold">{{ p.condition_type }}</span>
+          <span class="status sold">{{ p.category_icon }} {{ p.category_name }}</span>
+        </div>
+        <h1 class="h3">{{ p.title }}</h1>
+        <div class="price fs-2">{{ p.price|money }}{% if p.listing_type == 'rent' %} <small>/ {{ p.rent_period }}</small>{% endif %}</div>
+        <ul class="list-unstyled text-muted small my-3">
+          <li><i class="bi bi-geo-alt"></i> Pickup: {{ p.pickup_location }}</li>
+          <li><i class="bi bi-eye"></i> {{ p.views }} view{{ '' if p.views == 1 else 's' }} · listed {{ p.created_at|timeago }}</li>
+          {% if p.listing_type == 'rent' %}
+          <li><i class="bi bi-calendar-check"></i> {% if p.is_available %}<b class="text-success">Available</b>{% if p.available_from %} from {{ p.available_from|datefmt }}{% endif %}{% else %}<b class="text-danger">Currently rented out</b>{% endif %}</li>
+          {% endif %}
+        </ul>
+
+        {% if is_owner or (g.user and g.user.role == 'admin') %}
+          <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-navy" href="{{ url_for('products.edit', product_id=p.id) }}"><i class="bi bi-pencil"></i> Edit</a>
+            <form method="post" action="{{ url_for('products.delete', product_id=p.id) }}">{{ csrf_input() }}
+              <button class="btn btn-outline-danger" data-confirm="Delete this listing permanently?"><i class="bi bi-trash"></i> Delete</button></form>
+            {% if p.status == 'active' %}<form method="post" action="{{ url_for('products.change_status', product_id=p.id) }}">{{ csrf_input() }}<input type="hidden" name="action" value="sold"><button class="btn btn-outline-navy">Mark as sold</button></form>{% endif %}
+            {% if p.status == 'sold' %}<form method="post" action="{{ url_for('products.change_status', product_id=p.id) }}">{{ csrf_input() }}<input type="hidden" name="action" value="relist"><button class="btn btn-outline-navy">Relist</button></form>{% endif %}
+            {% if p.listing_type == 'rent' %}<form method="post" action="{{ url_for('products.change_status', product_id=p.id) }}">{{ csrf_input() }}<input type="hidden" name="action" value="toggle_available"><button class="btn btn-outline-navy">{{ 'Mark rented out' if p.is_available else 'Mark available' }}</button></form>{% endif %}
+          </div>
+        {% elif p.status == 'active' %}
+          {% if g.user %}
+            <div class="p-3 rounded-3 mb-3" style="background:var(--paper)">
+              <b>Contact the seller</b>
+              {% if p.contact_phone %}<div class="small text-muted mb-2"><i class="bi bi-telephone"></i> {{ p.contact_phone }}</div>{% endif %}
+              <form method="post" action="{{ url_for('products.contact_seller', product_id=p.id) }}">{{ csrf_input() }}
+                <textarea class="form-control mb-2" name="message" rows="3" maxlength="1000" required>Hi {{ seller.full_name.split()[0] }}, is "{{ p.title }}" still {{ 'available to rent' if p.listing_type == 'rent' else 'available' }}?</textarea>
+                <button class="btn btn-cr w-100"><i class="bi bi-chat-dots"></i> Send message</button></form>
+            </div>
+            <form method="post" action="{{ url_for('products.toggle_wishlist', product_id=p.id) }}">{{ csrf_input() }}
+              <button class="btn btn-outline-navy w-100"><i class="bi {{ 'bi-heart-fill text-danger' if p.id in wish_ids else 'bi-heart' }}"></i> {{ 'Remove from wishlist' if p.id in wish_ids else 'Save to wishlist' }}</button></form>
+          {% else %}
+            <a class="btn btn-cr w-100" href="{{ url_for('auth.login', next=url_for('products.details', product_id=p.id)) }}">Log in to contact the seller</a>
+          {% endif %}
+        {% endif %}
+        <div class="safety mt-3"><i class="bi bi-shield-check"></i> Meet at a public campus spot, check the item first and pay only in person.</div>
+      </div>
+
+      <div class="panel mt-3">
+        <h2 class="h6 mb-3">Seller</h2>
+        <div class="d-flex align-items-center gap-3">
+          <div class="jl-thumb rounded-circle fw-bold">{{ seller.full_name[0] }}</div>
+          <div>
+            <a class="fw-bold text-decoration-none" href="{{ url_for('dashboard.seller_profile', user_id=seller.id) }}">{{ seller.full_name }}</a>
+            <div class="small text-muted">{{ seller.department or 'Student' }}{% if seller.study_year %} · Year {{ seller.study_year }}{% endif %}</div>
+            <div class="small"><span class="stars">{{ avg_rating|stars }}</span> {% if review_count %}{{ avg_rating }} ({{ review_count }}){% else %}<span class="text-muted">No reviews yet</span>{% endif %} · {{ seller_items }} active listing{{ '' if seller_items == 1 else 's' }}</div>
+          </div>
+        </div>
+        {% if can_review %}
+        <form method="post" action="{{ url_for('products.review_seller', seller_id=seller.id) }}" class="mt-3">{{ csrf_input() }}
+          <label class="form-label">{{ 'Update your review' if my_review else 'Rate this seller' }}</label>
+          {{ star_picker('rating', my_review.rating if my_review else 0) }}
+          <textarea class="form-control mt-2" name="comment" rows="2" maxlength="500" placeholder="Share your experience (optional)">{{ my_review.comment if my_review and my_review.comment }}</textarea>
+          <button class="btn btn-outline-navy btn-sm mt-2">Submit review</button></form>
+        {% endif %}
+        {% if reviews %}
+          <hr><h3 class="h6">Recent reviews</h3>
+          {% for r in reviews %}<div class="small mb-2"><span class="stars">{{ r.rating|stars }}</span> <b>{{ r.reviewer_name.split()[0] }}</b>{% if r.comment %}<div class="text-muted">{{ r.comment }}</div>{% endif %}</div>{% endfor %}
+        {% endif %}
+      </div>
+
+      {% if g.user and not is_owner and p.status == 'active' %}
+      <details class="panel mt-3">
+        <summary class="fw-semibold text-danger"><i class="bi bi-flag"></i> Report this listing</summary>
+        <form method="post" action="{{ url_for('products.report', product_id=p.id) }}" class="mt-3">{{ csrf_input() }}
+          <select class="form-select mb-2" name="reason" required><option value="">Choose a reason</option>
+            {% for r in site.REPORT_REASONS %}<option>{{ r }}</option>{% endfor %}</select>
+          <textarea class="form-control mb-2" name="details" rows="2" maxlength="500" placeholder="Details (optional)"></textarea>
+          <button class="btn btn-outline-danger btn-sm">Send report</button></form>
+      </details>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if related %}
+  <h2 class="h4 mt-5 mb-3">More in {{ p.category_name }}</h2>
+  {{ product_grid(related, wish_ids) }}
+  {% endif %}
+</div>
+{% endblock %}

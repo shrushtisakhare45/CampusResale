@@ -1,0 +1,110 @@
+{% extends 'base.html' %}
+{% block title %}Dashboard – CampusResale{% endblock %}
+
+{% macro listing_table(items, empty_text) %}
+  {% if items %}
+  <div class="table-responsive"><table class="table table-cr align-middle">
+    <thead><tr><th>Item</th><th>Price</th><th>Status</th><th>Views</th><th class="text-end">Actions</th></tr></thead>
+    <tbody>
+    {% for p in items %}
+      <tr>
+        <td><a class="text-decoration-none fw-semibold" href="{{ url_for('products.details', product_id=p.id) }}">{{ p.category_icon }} {{ p.title }}</a>
+          {% if p.listing_type == 'rent' %}<div class="small text-muted">{{ 'Available' if p.is_available else 'Currently rented' }}</div>{% endif %}</td>
+        <td>{{ p.price|money }}{% if p.listing_type == 'rent' %}<small class="text-muted"> / {{ p.rent_period }}</small>{% endif %}</td>
+        <td><span class="status {{ p.status }}">{{ p.status|capitalize }}</span></td>
+        <td>{{ p.views }}</td>
+        <td class="text-end text-nowrap">
+          <a class="btn btn-sm btn-outline-navy" href="{{ url_for('products.edit', product_id=p.id) }}">Edit</a>
+          {% if p.status == 'active' %}<form class="d-inline" method="post" action="{{ url_for('products.change_status', product_id=p.id) }}">{{ csrf_input() }}<input type="hidden" name="action" value="sold"><button class="btn btn-sm btn-outline-navy">Sold</button></form>{% endif %}
+          {% if p.status == 'sold' %}<form class="d-inline" method="post" action="{{ url_for('products.change_status', product_id=p.id) }}">{{ csrf_input() }}<input type="hidden" name="action" value="relist"><button class="btn btn-sm btn-outline-navy">Relist</button></form>{% endif %}
+          {% if p.listing_type == 'rent' %}<form class="d-inline" method="post" action="{{ url_for('products.change_status', product_id=p.id) }}">{{ csrf_input() }}<input type="hidden" name="action" value="toggle_available"><button class="btn btn-sm btn-outline-navy">{{ 'Mark rented' if p.is_available else 'Mark free' }}</button></form>{% endif %}
+          <form class="d-inline" method="post" action="{{ url_for('products.delete', product_id=p.id) }}">{{ csrf_input() }}<button class="btn btn-sm btn-outline-danger" data-confirm="Delete this listing permanently?">Delete</button></form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody></table></div>
+  {% else %}
+    <div class="text-center py-4 text-muted">{{ empty_text }}</div>
+  {% endif %}
+{% endmacro %}
+
+{% block content %}
+<div class="container py-4">
+  <div class="row g-4">
+    <aside class="col-lg-3">
+      <div class="panel">
+        <div class="d-flex align-items-center gap-3 mb-3">
+          <div class="jl-thumb rounded-circle fw-bold fs-4">{{ g.user.full_name[0] }}</div>
+          <div><b>{{ g.user.full_name }}</b><div class="small text-muted">{{ g.user.department or 'Student' }}</div></div>
+        </div>
+        <nav class="d-grid gap-1">
+          <a class="side-link {{ 'active' if tab == 'overview' }}" href="{{ url_for('dashboard.overview') }}"><i class="bi bi-speedometer2"></i> Overview</a>
+          <a class="side-link {{ 'active' if tab == 'listings' }}" href="{{ url_for('dashboard.overview', tab='listings') }}"><i class="bi bi-tag"></i> My listings</a>
+          <a class="side-link {{ 'active' if tab == 'rentals' }}" href="{{ url_for('dashboard.overview', tab='rentals') }}"><i class="bi bi-calendar-check"></i> My rental listings</a>
+          <a class="side-link {{ 'active' if tab == 'inquiries' }}" href="{{ url_for('dashboard.overview', tab='inquiries') }}"><i class="bi bi-bag"></i> Purchases &amp; inquiries</a>
+          <a class="side-link" href="{{ url_for('products.wishlist') }}"><i class="bi bi-heart"></i> Wishlist</a>
+          <a class="side-link" href="{{ url_for('messages.inbox') }}"><i class="bi bi-chat-dots"></i> Messages{% if unread_count %} <span class="badge bg-danger">{{ unread_count }}</span>{% endif %}</a>
+          <a class="side-link" href="{{ url_for('dashboard.profile') }}"><i class="bi bi-person"></i> Edit profile</a>
+          <form method="post" action="{{ url_for('auth.logout') }}">{{ csrf_input() }}<button class="side-link w-100 border-0 bg-transparent text-start"><i class="bi bi-box-arrow-right"></i> Log out</button></form>
+        </nav>
+      </div>
+    </aside>
+
+    <section class="col-lg-9">
+      {% if tab == 'overview' %}
+        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+          <h1 class="h3 mb-0">Hi {{ g.user.full_name.split()[0] }}, here's your activity</h1>
+          <a class="btn btn-cr" href="{{ url_for('products.sell') }}"><i class="bi bi-plus-lg"></i> New listing</a>
+        </div>
+        <div class="row g-3 mb-4">
+          <div class="col-6 col-md-4"><div class="stat"><b>{{ stats.active }}</b><span>Active listings</span></div></div>
+          <div class="col-6 col-md-4"><div class="stat {{ 'alert-stat' if stats.pending }}"><b>{{ stats.pending }}</b><span>Waiting for approval</span></div></div>
+          <div class="col-6 col-md-4"><div class="stat"><b>{{ stats.sold }}</b><span>Items sold</span></div></div>
+          <div class="col-6 col-md-4"><div class="stat"><b>{{ stats.views }}</b><span>Total views</span></div></div>
+          <div class="col-6 col-md-4"><div class="stat"><b>{{ stats.wishlist }}</b><span>Saved items</span></div></div>
+          <div class="col-6 col-md-4"><div class="stat"><b>{{ stats.rating if stats.reviews else '–' }}</b><span>Seller rating ({{ stats.reviews }} review{{ '' if stats.reviews == 1 else 's' }})</span></div></div>
+        </div>
+        <div class="panel mb-3">
+          <h2 class="h5">Messages from buyers</h2>
+          {% if received %}
+            {% for i in received[:5] %}
+              <div class="d-flex justify-content-between align-items-center border-top py-2">
+                <div><b>{{ i.buyer_name }}</b> asked about <a href="{{ url_for('products.details', product_id=i.product_id) }}">{{ i.title }}</a><div class="small text-muted">{{ i.created_at|timeago }}</div></div>
+                <a class="btn btn-sm btn-outline-navy" href="{{ url_for('messages.thread', other_id=i.buyer_id, product_id=i.product_id) }}">Open chat</a>
+              </div>
+            {% endfor %}
+          {% else %}<p class="text-muted mb-0">No buyer inquiries yet.</p>{% endif %}
+        </div>
+        <div class="panel">
+          <h2 class="h5">Recent listings</h2>
+          {{ listing_table((listings + rentals)[:5], 'You have not listed anything yet.') }}
+        </div>
+
+      {% elif tab == 'listings' %}
+        <div class="d-flex justify-content-between align-items-center mb-3"><h1 class="h3 mb-0">My listings</h1><a class="btn btn-cr" href="{{ url_for('products.sell') }}">+ New listing</a></div>
+        <div class="panel">{{ listing_table(listings, 'You have no items for sale yet.') }}</div>
+
+      {% elif tab == 'rentals' %}
+        <div class="d-flex justify-content-between align-items-center mb-3"><h1 class="h3 mb-0">My rental listings</h1><a class="btn btn-cr" href="{{ url_for('products.sell', type='rent') }}">+ List for rent</a></div>
+        <div class="panel">{{ listing_table(rentals, 'You have no rental listings yet.') }}</div>
+
+      {% else %}
+        <h1 class="h3 mb-3">Purchases &amp; inquiries</h1>
+        <div class="panel">
+          {% if sent %}
+          <div class="table-responsive"><table class="table table-cr align-middle">
+            <thead><tr><th>Item</th><th>Seller</th><th>Price</th><th>Status</th><th>Asked</th><th></th></tr></thead>
+            <tbody>{% for i in sent %}
+              <tr><td><a class="text-decoration-none fw-semibold" href="{{ url_for('products.details', product_id=i.product_id) }}">{{ i.title }}</a></td>
+                <td>{{ i.seller_name }}</td><td>{{ i.price|money }}</td>
+                <td><span class="status {{ i.product_status }}">{{ i.product_status|capitalize }}</span></td>
+                <td>{{ i.created_at|timeago }}</td>
+                <td class="text-end"><a class="btn btn-sm btn-outline-navy" href="{{ url_for('messages.thread', other_id=i.seller_id, product_id=i.product_id) }}">Chat</a></td></tr>
+            {% endfor %}</tbody></table></div>
+          {% else %}<div class="text-center py-4 text-muted">You have not contacted any seller yet.<br><a href="{{ url_for('products.browse') }}">Browse items</a></div>{% endif %}
+        </div>
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}

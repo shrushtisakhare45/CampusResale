@@ -1,0 +1,17 @@
+{% extends 'base.html' %}
+{% block title %}{{ title }} – CampusResale{% endblock %}
+{% block content %}
+<div class="container"><div class="auth-wrap text-center">
+  <div class="auth-card">
+    <div class="display-4">✉️</div>
+    <h1 class="h3 my-2">{{ title }}</h1>
+    <p class="text-muted">{{ text }}</p>
+    {% if link %}
+      <a class="btn btn-cr btn-lg" href="{{ link }}">{{ link_label or 'Continue' }}</a>
+      <p class="small text-muted mt-3 mb-0">This on-screen link only appears while email sending is not configured (see README).</p>
+    {% else %}
+      <a class="btn btn-outline-navy" href="{{ url_for('auth.login') }}">Back to log in</a>
+    {% endif %}
+  </div>
+</div></div>
+{% endblock %}

@@ -1,0 +1,18 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import product_grid, pagination, filter_form %}
+{% block title %}Browse items – CampusResale{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <div class="mb-3">
+    <h1 class="h2 mb-1">Browse items</h1>
+    <p class="text-muted mb-0">{{ total }} item{{ '' if total == 1 else 's' }} available on campus{% if filters.get('q') %} for “{{ filters.get('q') }}”{% endif %}.</p>
+  </div>
+  <div class="row g-4">
+    <div class="col-lg-3">{{ filter_form(url_for('products.browse'), categories, filters) }}</div>
+    <div class="col-lg-9">
+      {{ product_grid(items, wish_ids, 'No items match these filters. Try a different search.') }}
+      {{ pagination(page, pages, 'products.browse', keep) }}
+    </div>
+  </div>
+</div>
+{% endblock %}

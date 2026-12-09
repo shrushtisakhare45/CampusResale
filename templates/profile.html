@@ -1,0 +1,58 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import product_grid %}
+{% block title %}{{ person.full_name }} – CampusResale{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <div class="row g-4">
+    <div class="col-lg-4">
+      <div class="panel text-center">
+        <div class="jl-thumb rounded-circle fw-bold fs-1 mx-auto mb-2" style="width:90px;height:90px">{{ person.full_name[0] }}</div>
+        <h1 class="h4 mb-0">{{ person.full_name }}</h1>
+        <div class="text-muted">{{ person.department or 'Student' }}{% if person.study_year %} · Year {{ person.study_year }}{% endif %}</div>
+        <div class="my-2"><span class="stars">{{ avg_rating|stars }}</span>
+          {% if review_count %}<b>{{ avg_rating }}</b> <span class="text-muted">({{ review_count }} review{{ '' if review_count == 1 else 's' }})</span>{% else %}<span class="text-muted">No reviews yet</span>{% endif %}</div>
+        {% if person.bio %}<p class="text-muted">{{ person.bio }}</p>{% endif %}
+        <div class="small text-muted">Member since {{ person.created_at|datefmt('%b %Y') }}</div>
+        {% if is_self and request.endpoint != 'dashboard.seller_profile' %}<div class="small text-muted mt-2"><i class="bi bi-envelope"></i> {{ person.email }}<br>College ID: {{ person.college_id }}</div>{% endif %}
+      </div>
+    </div>
+
+    <div class="col-lg-8">
+      {% if is_self and request.endpoint == 'dashboard.profile' %}
+        <div class="panel mb-3">
+          <h2 class="h5 mb-3">Edit profile</h2>
+          <form method="post">{{ csrf_input() }}<input type="hidden" name="action" value="profile">
+            <div class="row g-3">
+              <div class="col-md-6"><label class="form-label" for="full_name">Full name</label><input class="form-control" id="full_name" name="full_name" required maxlength="100" value="{{ person.full_name }}"></div>
+              <div class="col-md-6"><label class="form-label" for="phone">Phone</label><input class="form-control" id="phone" name="phone" maxlength="20" value="{{ person.phone or '' }}"></div>
+              <div class="col-md-8"><label class="form-label" for="department">Department</label><input class="form-control" id="department" name="department" maxlength="100" value="{{ person.department or '' }}"></div>
+              <div class="col-md-4"><label class="form-label" for="study_year">Year</label><select class="form-select" id="study_year" name="study_year"><option value="">–</option>{% for y in range(1, 6) %}<option value="{{ y }}" {{ 'selected' if person.study_year == y }}>{{ y }}</option>{% endfor %}</select></div>
+              <div class="col-12"><label class="form-label" for="bio">Short bio</label><textarea class="form-control" id="bio" name="bio" rows="2" maxlength="300">{{ person.bio or '' }}</textarea></div>
+            </div>
+            <button class="btn btn-cr mt-3">Save profile</button>
+          </form>
+        </div>
+        <div class="panel">
+          <h2 class="h5 mb-3">Change password</h2>
+          <form method="post">{{ csrf_input() }}<input type="hidden" name="action" value="password">
+            <div class="row g-3">
+              <div class="col-md-4"><label class="form-label" for="current_password">Current password</label><input class="form-control" type="password" id="current_password" name="current_password" required autocomplete="current-password"></div>
+              <div class="col-md-4"><label class="form-label" for="new_password">New password</label><input class="form-control" type="password" id="new_password" name="new_password" required minlength="8" autocomplete="new-password"></div>
+              <div class="col-md-4"><label class="form-label" for="confirm_password">Confirm</label><input class="form-control" type="password" id="confirm_password" name="confirm_password" required autocomplete="new-password"></div>
+            </div>
+            <button class="btn btn-navy mt-3">Update password</button>
+          </form>
+        </div>
+      {% else %}
+        <h2 class="h5">Active listings</h2>
+        {{ product_grid(items, wish_ids, 'No active listings right now.') }}
+        <h2 class="h5 mt-4">Reviews</h2>
+        <div class="panel">
+          {% for r in reviews %}<div class="border-bottom pb-2 mb-2"><span class="stars">{{ r.rating|stars }}</span> <b>{{ r.reviewer_name }}</b> <small class="text-muted">{{ r.created_at|timeago }}</small>{% if r.comment %}<div class="text-muted">{{ r.comment }}</div>{% endif %}</div>
+          {% else %}<span class="text-muted">No reviews yet.</span>{% endfor %}
+        </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}
