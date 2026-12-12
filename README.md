@@ -1,9 +1,13 @@
 ## How to run
 
 1. Copy .env.example and rename the copy to .env
-2. pip install -r requirements.txt
-3. py manage.py init-db and then py manage.py seed
-4. py app.py, then open http://127.0.0.1:5000
+2. cd ./campusresale-main
+3. dir
+4. pip install -r requirements.txt
+5. py app.py
+6. otherwise next step can use
+7. py manage.py init-db and then py manage.py seed
+8. py app.py, then open http://127.0.0.1:5000
 # CampusResale – Buy Smart. Sell Easy. Reuse More.
 
 A campus-only marketplace where verified college students **buy, sell and rent** second-hand items.
